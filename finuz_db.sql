@@ -27,3 +27,6 @@ INSERT INTO `sozlamalar` (`kalit`, `nomi`, `qiymat`, `manba`, `yangilangan`) VAL
 ('yaim', 'YAIM yillik o‘sishi', '+6.2%', 'Statistika agentligi', '2026-12-22'),
 ('stavka', 'Asosiy stavka', '13.5%', 'O‘zR Markaziy banki', '2026-12-22'),
 ('eksport', 'Eksport hajmi', '$26.4 mlrd', 'Statistika agentligi', '2026-12-22');
+CREATE USER IF NOT EXISTS 'finuz_user'@'localhost' IDENTIFIED BY 'FinUz2026!Secure';
+GRANT ALL PRIVILEGES ON `finuz_db`.* TO 'finuz_user'@'localhost';
+FLUSH PRIVILEGES;

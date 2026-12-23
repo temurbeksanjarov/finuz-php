@@ -2,8 +2,8 @@
 class Database {
     private string $host = "localhost";
     private string $db_name = "finuz_db";
-    private string $username = "root";
-    private string $password = "";
+    private string $username = "finuz_user";
+    private string $password = "FinUz2026!Secure";
     public ?PDO $conn = null;
 
     public function getConnection(): PDO {

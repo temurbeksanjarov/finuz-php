@@ -32,11 +32,13 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
         $errors = News::validate($sarlavha, $toifa, $matn, $sana);
         if (empty($errors)) {
-            $updated = $newsObj->update($id, $sarlavha, $toifa, $matn, $sana);
-            if ($updated) {
+            $status = $newsObj->update($id, $sarlavha, $toifa, $matn, $sana);
+            if ($status === "updated") {
                 $_SESSION["flash_success"] = "ID={$id} yangilik muvaffaqiyatli yangilandi!";
+            } elseif ($status === "unchanged") {
+                $_SESSION["flash_success"] = "ID={$id} yangilik saqlandi (ma’lumotlarda o‘zgarish kiritilmadi).";
             } else {
-                $_SESSION["flash_error"] = "O‘zgarish saqlanmadi (yozuv topilmadi yoki o‘zgartirilmadi).";
+                $_SESSION["flash_error"] = "Xatolik: ID={$id} bo‘lgan yangilik bazada topilmadi!";
             }
             header("Location: index.php");
             exit;

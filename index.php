@@ -10,25 +10,39 @@ $portalObj = new PortalData($db);
 
 if ($_SERVER["REQUEST_METHOD"] === "POST" && Auth::isAdmin() && Auth::verifyCsrf($_POST["csrf_token"] ?? "")) {
     if (isset($_POST["update_settings"])) {
+        $settingErrors = [];
         foreach ($_POST["qiymat"] as $k => $v) {
-            $manba = $_POST["manba"][$k] ?? "O‘zR Markaziy banki";
-            $portalObj->updateSetting($k, $v, $manba);
+            $manba = $_POST["manba"][$k] ?? "";
+            $err = PortalData::validateSetting($k, (string)$v, (string)$manba);
+            if ($err !== null) {
+                $settingErrors[] = $err;
+            }
         }
-        $_SESSION["flash_success"] = "Valyuta kurslari va ko‘rsatkichlar yangilandi!";
+        if (empty($settingErrors)) {
+            foreach ($_POST["qiymat"] as $k => $v) {
+                $manba = $_POST["manba"][$k] ?? "O‘zR Markaziy banki";
+                $portalObj->updateSetting($k, (string)$v, (string)$manba);
+            }
+            $_SESSION["flash_success"] = "Valyuta kurslari va ko‘rsatkichlar yangilandi!";
+        } else {
+            $_SESSION["flash_error"] = implode(" ", $settingErrors);
+        }
         header("Location: index.php?bolim=sozlamalar");
         exit;
     }
     if (isset($_POST["add_project"])) {
-        $nomi = trim($_POST["nomi"] ?? "");
-        $soha = trim($_POST["soha"] ?? "");
-        $sarmoya = trim($_POST["sarmoya"] ?? "");
-        $foyda = trim($_POST["foyda"] ?? "");
-        $tavsif = trim($_POST["tavsif"] ?? "");
-        if ($nomi !== "" && $tavsif !== "") {
+        $nomi = $_POST["nomi"] ?? "";
+        $soha = $_POST["soha"] ?? "";
+        $sarmoya = $_POST["sarmoya"] ?? "";
+        $foyda = $_POST["foyda"] ?? "";
+        $tavsif = $_POST["tavsif"] ?? "";
+
+        $projErrors = PortalData::validateProject($nomi, $soha, $sarmoya, $foyda, $tavsif);
+        if (empty($projErrors)) {
             $portalObj->addProject($nomi, $soha, $sarmoya, $foyda, $tavsif);
             $_SESSION["flash_success"] = "Yangi biznes loyiha bazaga qo‘shildi!";
         } else {
-            $_SESSION["flash_error"] = "Loyiha nomi va tavsifi bo‘sh bo‘lmasligi kerak!";
+            $_SESSION["flash_error"] = implode(" ", $projErrors);
         }
         header("Location: index.php?bolim=loyihalar");
         exit;
@@ -180,14 +194,14 @@ unset($_SESSION["flash_success"], $_SESSION["flash_error"]);
         <?php if (Auth::isAdmin()): ?>
             <div class="form-box" style="margin-bottom:25px;">
                 <h3 style="margin-bottom:12px;">+ Yangi biznes loyiha qo‘shish</h3>
-                <form method="POST">
+                <form method="POST" novalidate>
                     <input type="hidden" name="csrf_token" value="<?= Auth::csrfToken() ?>">
                     <input type="hidden" name="add_project" value="1">
-                    <div class="form-group"><label>Loyiha nomi:</label><input type="text" name="nomi" required></div>
-                    <div class="form-group"><label>Soha:</label><input type="text" name="soha" required></div>
-                    <div class="form-group"><label>Sarmoya:</label><input type="text" name="sarmoya" required></div>
-                    <div class="form-group"><label>Oylik foyda:</label><input type="text" name="foyda" required></div>
-                    <div class="form-group"><label>Tavsif:</label><textarea name="tavsif" rows="3" required></textarea></div>
+                    <div class="form-group"><label>Loyiha nomi:</label><input type="text" name="nomi"></div>
+                    <div class="form-group"><label>Soha:</label><input type="text" name="soha"></div>
+                    <div class="form-group"><label>Sarmoya:</label><input type="text" name="sarmoya"></div>
+                    <div class="form-group"><label>Oylik foyda:</label><input type="text" name="foyda"></div>
+                    <div class="form-group"><label>Tavsif:</label><textarea name="tavsif" rows="3"></textarea></div>
                     <button type="submit" class="btn btn-add">Saqlash</button>
                 </form>
             </div>
@@ -202,9 +216,20 @@ unset($_SESSION["flash_success"], $_SESSION["flash_error"]);
                         <p><?= htmlspecialchars($l["tavsif"]) ?></p>
                         <strong>Foyda: <?= htmlspecialchars($l["foyda"]) ?></strong>
                     </div>
+                    <?php if (Auth::isAdmin()): ?>
+                        <div class="card-footer">
+                            <a href="edit_project.php?id=<?= $l["id"] ?>" class="btn btn-edit">Tahrirlash</a>
+                            <form method="POST" action="delete_project.php" onsubmit="return confirm('Loyiha o‘chirilsinmi?')" style="margin:0;">
+                                <input type="hidden" name="id" value="<?= $l["id"] ?>">
+                                <input type="hidden" name="csrf_token" value="<?= Auth::csrfToken() ?>">
+                                <button type="submit" class="btn btn-del">O‘chirish</button>
+                            </form>
+                        </div>
+                    <?php endif; ?>
                 </div>
             <?php endforeach; ?>
         </div>
+
     <?php elseif ($bolim === 'kalkulyator'): ?>
         <?php
             $usd = (float)($settings["usd"]["qiymat"] ?? 12850);
@@ -219,6 +244,7 @@ unset($_SESSION["flash_success"], $_SESSION["flash_error"]);
                 <h3>Valyuta konvertori</h3>
                 <p style="font-size:14px; color:#64748b; margin-top:4px;">Manba: <?= htmlspecialchars($manba) ?> (<?= htmlspecialchars($sanaKurs) ?>)</p>
                 <label>Miqdor:</label>
+                <input type="number" id="valMiqdor" value="100" oninput="hisoblaValyuta()">
                 <label>Valyuta:</label>
                 <select id="valKurs" onchange="hisoblaValyuta()">
                     <option value="<?= $usd ?>">USD — <?= number_format($usd, 0, '', ' ') ?> so‘m</option>
@@ -231,6 +257,7 @@ unset($_SESSION["flash_success"], $_SESSION["flash_error"]);
             <div class="calc-box">
                 <h3>Biznes foyda kalkulyatori</h3>
                 <label>Xarajat (so‘m):</label>
+                <input type="number" id="xarajat" value="15000000" oninput="hisoblaFoyda()">
                 <label>Daromad (so‘m):</label>
                 <input type="number" id="daromad" value="24000000" oninput="hisoblaFoyda()">
                 <div class="result" id="foydaNatija">Sof foyda: 9 000 000 so‘m</div>
@@ -252,15 +279,15 @@ unset($_SESSION["flash_success"], $_SESSION["flash_error"]);
     <?php elseif ($bolim === 'sozlamalar'): ?>
         <?php Auth::requireAdmin(); ?>
         <h2 style="margin-bottom:20px;">Kurslar va ko‘rsatkichlarni yangilash</h2>
-        <form method="POST" class="form-box">
+        <form method="POST" class="form-box" novalidate>
             <input type="hidden" name="csrf_token" value="<?= Auth::csrfToken() ?>">
             <input type="hidden" name="update_settings" value="1">
             <?php foreach ($settings as $k => $s): ?>
                 <div class="form-group" style="border-bottom:1px solid #e2e8f0; padding-bottom:12px;">
                     <label><?= htmlspecialchars($s["nomi"]) ?> (qiymati):</label>
-                    <input type="text" name="qiymat[<?= htmlspecialchars($k) ?>]" value="<?= htmlspecialchars($s["qiymat"]) ?>" required>
+                    <input type="text" name="qiymat[<?= htmlspecialchars($k) ?>]" value="<?= htmlspecialchars($s["qiymat"]) ?>">
                     <label style="font-size:14px; margin-top:6px;">Manba:</label>
-                    <input type="text" name="manba[<?= htmlspecialchars($k) ?>]" value="<?= htmlspecialchars($s["manba"]) ?>" required>
+                    <input type="text" name="manba[<?= htmlspecialchars($k) ?>]" value="<?= htmlspecialchars($s["manba"]) ?>">
                 </div>
             <?php endforeach; ?>
             <button type="submit" class="btn btn-add">Yangilash</button>
@@ -273,3 +300,4 @@ unset($_SESSION["flash_success"], $_SESSION["flash_error"]);
 </footer>
 </body>
 </html>
+

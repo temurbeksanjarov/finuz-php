@@ -59,7 +59,7 @@ class News {
         $page = max(1, min($page, $totalPages));
         $offset = ($page - 1) * $limit;
 
-        $sql = "SELECT * FROM {$this->table} {$whereSql} ORDER BY id DESC LIMIT :limit OFFSET :offset";
+        $sql = "SELECT * FROM {$this->table} {$whereSql} ORDER BY sana DESC, id DESC LIMIT :limit OFFSET :offset";
         $stmt = $this->conn->prepare($sql);
         foreach ($params as $k => $v) {
             $stmt->bindValue($k, $v, PDO::PARAM_STR);
@@ -95,7 +95,10 @@ class News {
         return $stmt->rowCount() > 0;
     }
 
-    public function update(int $id, string $sarlavha, string $toifa, string $matn, string $sana): bool {
+    public function update(int $id, string $sarlavha, string $toifa, string $matn, string $sana): string {
+        if (!$this->getById($id)) {
+            return "not_found";
+        }
         $stmt = $this->conn->prepare("UPDATE {$this->table} SET sarlavha = :sarlavha, toifa = :toifa, matn = :matn, sana = :sana WHERE id = :id");
         $stmt->execute([
             "id" => $id,
@@ -104,7 +107,7 @@ class News {
             "matn" => trim($matn),
             "sana" => $sana
         ]);
-        return $stmt->rowCount() > 0;
+        return $stmt->rowCount() > 0 ? "updated" : "unchanged";
     }
 
     public function delete(int $id): bool {
